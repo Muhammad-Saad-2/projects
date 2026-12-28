@@ -1,0 +1,893 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StudyVoice — Phase 0 Live Spike</title>
+<!-- Throwaway feasibility spike (SDD §10, Phase 0). Not shipped. Serve over http://localhost (mic + crypto need a secure context). -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --ink:#1d2330; --muted:#677084; --line:#dde1e8; --accent:#2f6fde; --warn:#b5651d; --bad:#c0392b; --ok:#23845a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0; }
+  #status { font-weight:600; padding:3px 10px; border-radius:99px; background:#eef1f6; }
+  #clock { color:var(--muted); font-variant-numeric:tabular-nums; }
+  main { display:grid; grid-template-columns:minmax(320px, 420px) 1fr; gap:12px; padding:12px 16px; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:12px; }
+  section h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 0 8px; }
+  label { display:block; margin:6px 0 2px; font-size:12px; color:var(--muted); }
+  input[type=text], input[type=password], input[type=number], select, textarea { width:100%; padding:5px 7px; border:1px solid var(--line); border-radius:5px; font:inherit; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .row > * { flex:1 1 auto; }
+  .check { display:flex; gap:6px; align-items:center; margin:4px 0; font-size:13px; color:var(--ink); }
+  button { font:inherit; padding:6px 12px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  #ptt { width:100%; padding:18px; font-size:16px; font-weight:600; background:var(--accent); color:#fff; border:none; user-select:none; touch-action:none; }
+  #ptt.down { background:var(--bad); }
+  #levelWrap { height:6px; background:#eef1f6; border-radius:3px; overflow:hidden; margin-top:6px; }
+  #level { height:100%; width:0; background:var(--ok); transition:width 60ms linear; }
+  #pageCanvas { max-width:100%; border:1px solid var(--line); display:block; margin-top:6px; }
+  pre { white-space:pre-wrap; word-break:break-word; background:#f3f4f7; padding:8px; border-radius:5px; max-height:180px; overflow:auto; font-size:12px; margin:6px 0 0; }
+  .tableWrap { overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; font-size:12px; }
+  th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+  th { color:var(--muted); font-weight:600; white-space:nowrap; }
+  td.txt { min-width:180px; max-width:320px; }
+  #log { font:12px/1.4 ui-monospace, monospace; max-height:280px; overflow:auto; background:#f3f4f7; padding:8px; border-radius:5px; }
+  #log div { border-bottom:1px dotted var(--line); padding:2px 0; white-space:pre-wrap; word-break:break-all; }
+  .out { color:var(--accent); } .in { color:#5b3fa8; } .sys { color:var(--muted); } .err { color:var(--bad); font-weight:600; }
+  .banner { background:#fff4e5; border:1px solid #f3c98b; color:var(--warn); padding:6px 10px; border-radius:6px; margin-top:8px; }
+  .card { border:1px solid var(--line); border-radius:6px; padding:8px 10px; margin-bottom:8px; }
+  .card h3 { margin:0 0 2px; font-size:14px; }
+  .card .meta { font-size:11px; color:var(--muted); margin-bottom:6px; }
+  .card .body { white-space:pre-wrap; }
+  .katex, code { direction:ltr; unicode-bidi:isolate; }
+  .muted { color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>StudyVoice · Phase 0 Live Spike</h1>
+  <span id="status">Sleeping</span>
+  <span id="clock"></span>
+  <span id="usage" class="muted"></span>
+</header>
+
+<main>
+  <div>
+    <section>
+      <h2>Keys &amp; model</h2>
+      <label for="apiKey">Gemini API key (stored in this browser's localStorage only)</label>
+      <div class="row"><input id="apiKey" type="password" autocomplete="off"><button id="clearKey" style="flex:0">Clear</button></div>
+      <label for="model">Live model</label>
+      <input id="model" type="text" list="models">
+      <datalist id="models">
+        <option value="gemini-live-1"><option value="gemini-4-live"><option value="gemini-3.8-live">
+        <option value="gemini-3.1-flash-live-preview"><option value="gemini-2.5-flash-native-audio-preview-12-2025">
+      </datalist>
+      <div class="row">
+        <div><label for="voice">Voice (blank = default)</label><input id="voice" type="text" placeholder="e.g. Kore"></div>
+        <div><label for="thinking">Thinking level</label>
+          <select id="thinking"><option value="">model default</option><option>MINIMAL</option><option>LOW</option><option>MEDIUM</option><option>HIGH</option></select></div>
+      </div>
+      <label for="scribeModel">Scribe model (REST)</label>
+      <input id="scribeModel" type="text">
+    </section>
+
+    <section>
+      <h2>Tutor</h2>
+      <div class="row">
+        <div><label for="nativeLang">Native language</label><input id="nativeLang" type="text"></div>
+        <div><label for="techLang">Technical term language</label><input id="techLang" type="text"></div>
+      </div>
+      <label for="styleHint">Style hint</label>
+      <input id="styleHint" type="text">
+    </section>
+
+    <section>
+      <h2>Transport experiments</h2>
+      <label for="ctxTransport">Window text sent via</label>
+      <select id="ctxTransport">
+        <option value="clientContent">clientContent (turnComplete:false, before activityStart)</option>
+        <option value="realtimeText">realtimeInput.text (inside activity)</option>
+      </select>
+      <label for="imageMode">Page image sent via</label>
+      <select id="imageMode">
+        <option value="clientContent">clientContent inlineData</option>
+        <option value="video">realtimeInput.video (may trigger 2-min A/V limit)</option>
+        <option value="none">don't send images</option>
+      </select>
+      <label for="maxEdge">Snapshot long edge (px)</label>
+      <input id="maxEdge" type="number" min="512" max="2400" step="32">
+      <div class="check"><input id="compression" type="checkbox"><label for="compression" style="margin:0;color:inherit">contextWindowCompression (slidingWindow)</label></div>
+      <div class="check"><input id="resumption" type="checkbox"><label for="resumption" style="margin:0;color:inherit">sessionResumption</label></div>
+      <div class="check"><input id="wbTool" type="checkbox"><label for="wbTool" style="margin:0;color:inherit">declare <code>write_whiteboard</code> tool (Live-model notes)</label></div>
+      <p class="muted">Setup options apply on the next connect.</p>
+    </section>
+
+    <section>
+      <h2>Handout</h2>
+      <input id="pdfFile" type="file" accept="application/pdf">
+      <div id="pdfInfo" class="muted"></div>
+      <div class="row" style="margin-top:6px">
+        <button id="prevPage" style="flex:0">◀</button>
+        <input id="pageNum" type="number" min="1" value="1" style="width:80px;flex:0 0 80px">
+        <button id="nextPage" style="flex:0">▶</button>
+        <span id="imgInfo" class="muted"></span>
+      </div>
+      <canvas id="pageCanvas" hidden></canvas>
+      <details><summary class="muted">pdf.js extracted text for this page (check how math survives)</summary><pre id="pageText"></pre></details>
+    </section>
+  </div>
+
+  <div>
+    <section>
+      <h2>Talk</h2>
+      <button id="ptt">Hold to talk (or hold Space)</button>
+      <div id="levelWrap"><div id="level"></div></div>
+      <div class="row" style="margin-top:8px">
+        <button id="connectBtn">Connect</button>
+        <button id="sleepBtn">Sleep (disconnect)</button>
+        <button id="resumeBtn">Reconnect with resume handle</button>
+        <button id="resendImg">Resend page image next turn</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input id="typed" type="text" placeholder="Typed question fallback (sent via clientContent, turnComplete:true)" dir="auto">
+        <button id="sendTyped" style="flex:0">Send</button>
+      </div>
+      <div id="banner" class="banner" hidden></div>
+    </section>
+
+    <section>
+      <h2>Turns</h2>
+      <div class="tableWrap"><table>
+        <thead><tr><th>#</th><th>Page</th><th>Connect (ms)</th><th>Pre-roll frames</th><th>Ctx text</th><th>Image</th><th>Release→1st audio (ms)</th><th>Answer audio (s)</th><th>Tools</th><th>Usage</th><th>Student (transcript)</th><th>Tutor (transcript)</th><th>Scribe</th></tr></thead>
+        <tbody id="turns"></tbody>
+      </table></div>
+      <div class="row" style="margin-top:8px"><button id="copyMd" style="flex:0">Copy turns as Markdown</button><span id="copyMsg" class="muted"></span></div>
+    </section>
+
+    <section>
+      <h2>Whiteboard (Scribe vs. Live tool)</h2>
+      <div id="whiteboard"><p class="muted">Cards from the Scribe buttons or the <code>write_whiteboard</code> tool appear here.</p></div>
+    </section>
+
+    <section>
+      <h2>Protocol log</h2>
+      <div class="row" style="margin-bottom:6px"><span id="resumeInfo" class="muted"></span><button id="clearLog" style="flex:0">Clear</button></div>
+      <div id="log"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+'use strict';
+
+const WS_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
+const REST_URL = 'https://generativelanguage.googleapis.com/v1beta/models/';
+const SERVER_IDLE_CLOSE_S = 120; // server closes after 120 s without client messages (Live API reference)
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const $ = id => document.getElementById(id);
+const now = () => Math.round(performance.now());
+
+// ---------- settings ----------
+
+const DEFAULTS = {
+  model: 'gemini-live-1', voice: '', thinking: '', scribeModel: 'gemini-3.5-flash-lite',
+  nativeLang: 'Urdu', techLang: 'English', styleHint: 'Keep answers exam-focused and concise.',
+  ctxTransport: 'clientContent', imageMode: 'clientContent', maxEdge: 1280,
+  compression: true, resumption: true, wbTool: false,
+};
+const SETTING_IDS = Object.keys(DEFAULTS);
+
+function loadSettings() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('sv_spike_settings') || '{}'); } catch {}
+  for (const id of SETTING_IDS) {
+    const v = id in saved ? saved[id] : DEFAULTS[id];
+    if (typeof DEFAULTS[id] === 'boolean') $(id).checked = v; else $(id).value = v;
+    $(id).addEventListener('change', saveSettings);
+  }
+  try { $('apiKey').value = localStorage.getItem('sv_spike_key') || ''; } catch {}
+  $('apiKey').addEventListener('change', () => { try { localStorage.setItem('sv_spike_key', $('apiKey').value.trim()); } catch {} });
+  $('clearKey').onclick = () => { $('apiKey').value = ''; try { localStorage.removeItem('sv_spike_key'); } catch {} };
+}
+function saveSettings() {
+  try { localStorage.setItem('sv_spike_settings', JSON.stringify(settings())); } catch {}
+}
+function settings() {
+  const s = {};
+  for (const id of SETTING_IDS) s[id] = typeof DEFAULTS[id] === 'boolean' ? $(id).checked : $(id).value.trim();
+  s.maxEdge = Number(s.maxEdge) || 1280;
+  return s;
+}
+const apiKey = () => $('apiKey').value.trim();
+
+// ---------- state ----------
+
+const S = {
+  ws: null, connected: false, connectStart: 0, setupAt: 0, lastClientMsgAt: 0, resumeHandle: null,
+  pdf: null, fileName: '', pages: [], outline: '', page: 1, pageImage: null,
+  sentImageHashes: new Set(), lastSentWindowPage: null, forceImage: false,
+  pttDown: false, listening: false, preroll: [], discardAudio: false,
+  turn: null, turns: [], pendingTyped: null, audioFramesSent: 0,
+};
+
+// ---------- logging ----------
+
+function redact(key, value) {
+  return typeof value === 'string' && value.length > 300 ? `<${value.length} chars>` : value;
+}
+function log(kind, msg) {
+  const el = document.createElement('div');
+  el.className = kind;
+  const t = (performance.now() / 1000).toFixed(2);
+  el.textContent = `${t}s ${{ out: '→', in: '←', sys: '·', err: '!' }[kind] || ''} ${msg}`;
+  const box = $('log');
+  box.prepend(el);
+  while (box.childElementCount > 600) box.lastElementChild.remove();
+}
+function setStatus(s) { $('status').textContent = s; }
+function showBanner(msg) { $('banner').textContent = msg; $('banner').hidden = !msg; }
+
+// ---------- base64 ----------
+
+function toB64(u8) {
+  let s = '';
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function fromB64(b64) {
+  const s = atob(b64);
+  const u = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+  return u;
+}
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------- PDF ----------
+
+async function loadPdf(file) {
+  S.fileName = file.name;
+  $('pdfInfo').textContent = 'Loading…';
+  S.pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  S.pages = [];
+  for (let i = 1; i <= S.pdf.numPages; i++) {
+    const tc = await (await S.pdf.getPage(i)).getTextContent();
+    S.pages.push(tc.items.map(it => it.str + (it.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+/g, ' ').trim());
+    if (i % 10 === 0) $('pdfInfo').textContent = `Extracting text ${i}/${S.pdf.numPages}…`;
+  }
+  S.outline = await buildOutline();
+  const avg = S.pages.reduce((a, p) => a + p.length, 0) / S.pages.length;
+  $('pdfInfo').textContent = `${file.name} · ${S.pdf.numPages} pages · avg ${Math.round(avg)} chars/page` +
+    (avg < 30 ? ' · looks scanned (little text)' : '') + (S.outline ? ' · outline found' : ' · no outline');
+  $('pageNum').max = S.pdf.numPages;
+  await goPage(1);
+}
+
+async function buildOutline() {
+  const items = await S.pdf.getOutline().catch(() => null);
+  if (!items) return '';
+  const lines = [];
+  async function walk(list, depth) {
+    for (const it of list) {
+      if (lines.length >= 80) return;
+      let page = '?';
+      try {
+        const dest = typeof it.dest === 'string' ? await S.pdf.getDestination(it.dest) : it.dest;
+        if (dest) page = (await S.pdf.getPageIndex(dest[0])) + 1;
+      } catch {}
+      lines.push(`${'  '.repeat(depth)}${it.title} — p.${page}`);
+      if (it.items?.length) await walk(it.items, depth + 1);
+    }
+  }
+  await walk(items, 0);
+  return lines.join('\n').slice(0, 1500);
+}
+
+async function goPage(p) {
+  if (!S.pdf) return;
+  p = Math.max(1, Math.min(S.pdf.numPages, p));
+  S.page = p;
+  $('pageNum').value = p;
+  $('pageText').textContent = S.pages[p - 1] || '(no text extracted)';
+  const page = await S.pdf.getPage(p);
+  const base = page.getViewport({ scale: 1 });
+  const scale = settings().maxEdge / Math.max(base.width, base.height);
+  const vp = page.getViewport({ scale });
+  const canvas = $('pageCanvas');
+  canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
+  await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+  canvas.hidden = false;
+  if (S.page !== p) return; // user navigated again while rendering
+  const b64 = canvas.toDataURL('image/jpeg', 0.78).split(',')[1];
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(b64));
+  const hash = Array.from(new Uint8Array(digest).slice(0, 8), b => b.toString(16).padStart(2, '0')).join('');
+  S.pageImage = { page: p, b64, hash, kb: Math.round(b64.length * 0.75 / 1024), w: canvas.width, h: canvas.height };
+  $('imgInfo').textContent = `snapshot ${canvas.width}×${canvas.height}, ${S.pageImage.kb} KB` +
+    (S.sentImageHashes.has(hash) ? ' · already sent this session' : '');
+}
+
+// ---------- local Look-up (naive TF-IDF, stands in for the BM25 worker) ----------
+
+const tokenize = s => (s.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(w => w.length > 1);
+
+function lookupPages(query) {
+  const terms = [...new Set(tokenize(query))];
+  if (!terms.length || !S.pages.length) return [];
+  const N = S.pages.length;
+  const scored = S.pages.map((text, i) => {
+    const lower = text.toLowerCase();
+    let score = 0, first = -1;
+    for (const t of terms) {
+      const tf = lower.split(t).length - 1;
+      if (!tf) continue;
+      const df = S.pages.filter(p => p.toLowerCase().includes(t)).length;
+      score += tf * Math.log(1 + N / df);
+      const at = lower.indexOf(t);
+      if (first < 0 || at < first) first = at;
+    }
+    return { page: i + 1, score, first };
+  }).filter(r => r.score > 0).sort((a, b) => b.score - a.score).slice(0, 3);
+  return scored.map(r => {
+    const text = S.pages[r.page - 1];
+    const start = Math.max(0, r.first - 80);
+    return { page: r.page, score: +r.score.toFixed(2), snippet: text.slice(start, start + 240) };
+  });
+}
+
+// ---------- prompts & setup ----------
+
+function systemPrompt(s) {
+  return [
+    `You are a concise, encouraging university exam tutor. Speak in ${s.nativeLang}, but keep technical terms, symbols, theorem names and code identifiers in ${s.techLang} exactly as written in the handout (natural code-switching). Never awkwardly translate technical terms.`,
+    `The student is reading a PDF handout${S.fileName ? ` ("${S.fileName}", ${S.pages.length} pages)` : ''}. You receive the text of the page they are on and sometimes an image of it.`,
+    `Ground answers in that page. If the question refers to material elsewhere, call lookup_pages or get_page before answering instead of guessing, and mention the page number you used.`,
+    `Never read long equations symbol by symbol; explain their meaning and intuition aloud${s.wbTool ? ' and put the exact LaTeX on the whiteboard with write_whiteboard' : ' — the exact LaTeX is shown to the student separately'}.`,
+    `Keep spoken answers crisp, typically 20–45 seconds, so the student can steer or interrupt.`,
+    s.styleHint ? `Student preference: ${s.styleHint}` : '',
+    S.outline ? `Handout outline (title — page):\n${S.outline}` : '',
+  ].filter(Boolean).join('\n\n');
+}
+
+function toolDecls(s) {
+  const decls = [
+    { name: 'lookup_pages', description: "Keyword search across all pages of the student's handout. Use for terms, definitions or topics that may be on pages other than the current one. Returns the top pages with snippets.",
+      parameters: { type: 'OBJECT', properties: { query: { type: 'STRING', description: "Search keywords in the handout's language" } }, required: ['query'] } },
+    { name: 'get_page', description: 'Get the full extracted text of one page of the handout.',
+      parameters: { type: 'OBJECT', properties: { page: { type: 'INTEGER', description: '1-based page number' } }, required: ['page'] } },
+  ];
+  if (s.wbTool) decls.push({
+    name: 'write_whiteboard', description: "Put a concise revision note on the student's on-screen whiteboard: an equation in LaTeX, a definition, or 2–5 bullets. Use it for content worth revising, especially equations you are not reading aloud.",
+    parameters: { type: 'OBJECT', properties: { title: { type: 'STRING' }, markdown_body: { type: 'STRING', description: 'Markdown; LaTeX in $...$ or $$...$$' } }, required: ['title', 'markdown_body'] } });
+  return decls;
+}
+
+function buildSetup(useHandle) {
+  const s = settings();
+  const setup = {
+    model: `models/${s.model}`,
+    generationConfig: { responseModalities: ['AUDIO'] },
+    systemInstruction: { parts: [{ text: systemPrompt(s) }] },
+    tools: [{ functionDeclarations: toolDecls(s) }],
+    realtimeInputConfig: { automaticActivityDetection: { disabled: true } },
+    inputAudioTranscription: {},
+    outputAudioTranscription: {},
+  };
+  if (s.voice) setup.generationConfig.speechConfig = { voiceConfig: { prebuiltVoiceConfig: { voiceName: s.voice } } };
+  if (s.thinking) setup.generationConfig.thinkingConfig = { thinkingLevel: s.thinking };
+  if (s.compression) setup.contextWindowCompression = { slidingWindow: {} };
+  if (s.resumption) setup.sessionResumption = useHandle && S.resumeHandle ? { handle: S.resumeHandle } : {};
+  return setup;
+}
+
+// ---------- WebSocket ----------
+
+function send(obj, quiet) {
+  if (!S.ws || S.ws.readyState !== WebSocket.OPEN) return false;
+  S.ws.send(JSON.stringify(obj));
+  S.lastClientMsgAt = now();
+  if (!quiet) log('out', JSON.stringify(obj, redact));
+  return true;
+}
+
+function connect(useHandle) {
+  const key = apiKey();
+  if (!key) { setStatus('Error'); showBanner('Enter an API key first.'); return; }
+  if (S.ws && S.ws.readyState <= WebSocket.OPEN) S.ws.close(1000, 'reconnect');
+  showBanner('');
+  if (!(useHandle && S.resumeHandle)) { S.sentImageHashes.clear(); S.lastSentWindowPage = null; }
+  setStatus('Connecting');
+  S.connected = false;
+  S.connectStart = now();
+  const ws = new WebSocket(`${WS_URL}?key=${encodeURIComponent(key)}`);
+  ws.binaryType = 'arraybuffer';
+  S.ws = ws;
+  ws.onopen = () => { if (S.ws === ws) send({ setup: buildSetup(useHandle) }); };
+  ws.onmessage = ev => {
+    if (S.ws !== ws) return;
+    const text = typeof ev.data === 'string' ? ev.data : new TextDecoder().decode(ev.data);
+    let msg;
+    try { msg = JSON.parse(text); } catch { log('err', `non-JSON message: ${text.slice(0, 200)}`); return; }
+    onServerMessage(msg);
+  };
+  ws.onerror = () => { if (S.ws === ws) log('err', 'WebSocket error (see close code below)'); };
+  ws.onclose = ev => {
+    if (S.ws !== ws) return;
+    const lived = S.setupAt ? ((now() - S.setupAt) / 1000).toFixed(1) + ' s after setup' : 'before setupComplete';
+    log(ev.code === 1000 ? 'sys' : 'err', `socket closed: code=${ev.code} reason="${ev.reason}" (${lived})`);
+    S.connected = false; S.listening = false; S.setupAt = 0;
+    flushPlayback();
+    setStatus(ev.code === 1000 ? 'Sleeping' : `Closed (${ev.code})`);
+    if (ev.code !== 1000) showBanner(`Socket closed with code ${ev.code}: ${ev.reason || 'no reason given'}`);
+  };
+}
+
+function sleep() {
+  if (S.ws && S.ws.readyState <= WebSocket.OPEN) S.ws.close(1000, 'sleep');
+  S.pttDown = false; S.listening = false; S.preroll = [];
+  $('ptt').classList.remove('down');
+  flushPlayback();
+  setStatus('Sleeping');
+}
+
+function onServerMessage(m) {
+  const audioOnly = m.serverContent?.modelTurn?.parts?.every(p => p.inlineData) &&
+    Object.keys(m.serverContent).length === 1 && Object.keys(m).length === 1;
+  if (!audioOnly) log('in', JSON.stringify(m, redact));
+
+  if (m.setupComplete) {
+    S.connected = true;
+    S.setupAt = now();
+    const ms = S.setupAt - S.connectStart;
+    log('sys', `setupComplete ${ms} ms after socket open request`);
+    setStatus('Ready');
+    if (S.pendingTyped) { const t = S.pendingTyped; S.pendingTyped = null; t.connectMs = ms; doTyped(t); }
+    else if (S.turn?.fromSleep && S.turn.tActivityStart == null) { S.turn.connectMs = ms; beginActivity(); }
+  }
+  if (m.serverContent) onServerContent(m.serverContent);
+  if (m.toolCall) onToolCall(m.toolCall);
+  if (m.toolCallCancellation) log('sys', `tool calls cancelled: ${m.toolCallCancellation.ids}`);
+  if (m.goAway) showBanner(`Server GoAway: connection ends in ${m.goAway.timeLeft}. Use "Reconnect with resume handle".`);
+  if (m.sessionResumptionUpdate) {
+    const u = m.sessionResumptionUpdate;
+    if (u.newHandle) S.resumeHandle = u.newHandle;
+    $('resumeInfo').textContent = `resume handle: ${S.resumeHandle ? S.resumeHandle.slice(0, 16) + '…' : 'none'} · resumable=${u.resumable}`;
+  }
+  if (m.usageMetadata) {
+    const u = m.usageMetadata;
+    $('usage').textContent = `last usageMetadata: prompt ${u.promptTokenCount ?? '?'} · response ${u.responseTokenCount ?? '?'} · total ${u.totalTokenCount ?? '?'}`;
+    if (S.turn) { S.turn.usage = u; renderTurns(); }
+  }
+}
+
+// ---------- turns ----------
+
+function newTurn() {
+  const t = {
+    n: S.turns.length + 1, page: S.page, tPress: now(), tActivityStart: null, tActivityEnd: null, tFirstAudio: null,
+    connectMs: null, fromSleep: false, prerollFrames: 0, ctxText: '-', imageVia: '-', tools: [], usage: null,
+    userText: '', botText: '', audioSec: 0, staleChunks: 0, done: false, bargedIn: false,
+    excerpt: S.pages[S.page - 1] || '', image: S.pageImage?.page === S.page ? S.pageImage : null,
+  };
+  S.turns.push(t);
+  S.turn = t;
+  renderTurns();
+  return t;
+}
+
+function buildContext() {
+  const ctx = { text: null, fullText: false, image: null };
+  if (S.pages.length) {
+    const p = S.page;
+    if (S.lastSentWindowPage !== p) {
+      const cur = S.pages[p - 1] || '';
+      const prev = p > 1 ? S.pages[p - 2].slice(-600) : '';
+      const next = p < S.pages.length ? S.pages[p].slice(0, 600) : '';
+      ctx.text = `[The student is now on page ${p} of ${S.pages.length}.]\n--- Page ${p} ---\n${cur.slice(0, 4000)}` +
+        (prev ? `\n--- End of page ${p - 1} ---\n${prev}` : '') + (next ? `\n--- Start of page ${p + 1} ---\n${next}` : '');
+      ctx.fullText = true;
+    } else {
+      ctx.text = `[The student is still on page ${p}.]`;
+    }
+  }
+  const img = S.pageImage?.page === S.page ? S.pageImage : null;
+  if (settings().imageMode !== 'none' && img && (S.forceImage || !S.sentImageHashes.has(img.hash))) ctx.image = img;
+  return ctx;
+}
+
+function markContextSent(t, ctx, imageVia) {
+  t.ctxText = ctx.text ? (ctx.fullText ? `full (${ctx.text.length} ch)` : 'marker') : '-';
+  if (ctx.fullText) S.lastSentWindowPage = S.page;
+  if (ctx.image && imageVia !== '-') {
+    S.sentImageHashes.add(ctx.image.hash);
+    S.forceImage = false;
+    t.imageVia = `${imageVia} (${ctx.image.kb} KB)`;
+  }
+}
+
+function beginActivity() {
+  const t = S.turn;
+  const s = settings();
+  const ctx = buildContext();
+  const imgVia = ctx.image ? (s.imageMode === 'video' ? 'realtimeInput.video' : 'clientContent') : '-';
+
+  const before = [];
+  if (ctx.text && s.ctxTransport === 'clientContent') before.push({ text: ctx.text });
+  if (ctx.image && s.imageMode === 'clientContent') before.push({ inlineData: { mimeType: 'image/jpeg', data: ctx.image.b64 } });
+  if (before.length) send({ clientContent: { turns: [{ role: 'user', parts: before }], turnComplete: false } });
+
+  send({ realtimeInput: { activityStart: {} } });
+  if (ctx.text && s.ctxTransport === 'realtimeText') send({ realtimeInput: { text: ctx.text } });
+  if (ctx.image && s.imageMode === 'video') send({ realtimeInput: { video: { mimeType: 'image/jpeg', data: ctx.image.b64 } } });
+  markContextSent(t, ctx, imgVia);
+
+  S.listening = true;
+  t.tActivityStart = now();
+  setStatus('Listening');
+  t.prerollFrames = S.preroll.length;
+  for (const b64 of S.preroll) sendAudio(b64);
+  S.preroll = [];
+  renderTurns();
+  if (!S.pttDown) endActivity(); // released while still connecting
+}
+
+function endActivity() {
+  S.listening = false;
+  send({ realtimeInput: { activityEnd: {} } });
+  log('sys', `audio frames sent this turn: ${S.audioFramesSent}`);
+  S.audioFramesSent = 0;
+  S.discardAudio = false;
+  if (S.turn) S.turn.tActivityEnd = now();
+  setStatus('Thinking');
+}
+
+function sendAudio(b64) {
+  S.audioFramesSent++;
+  send({ realtimeInput: { audio: { data: b64, mimeType: 'audio/pcm;rate=16000' } } }, true);
+}
+
+async function pttStart() {
+  if (S.pttDown) return;
+  S.pttDown = true;
+  $('ptt').classList.add('down');
+  ensurePlayback();
+  if (isPlaying() || (S.turn && !S.turn.done && S.turn.tActivityEnd != null)) bargeIn();
+  const t = newTurn();
+  S.preroll = [];
+  try { await ensureMic(); }
+  catch (e) { showBanner(`Microphone unavailable: ${e.message}. Use the typed question box.`); S.pttDown = false; $('ptt').classList.remove('down'); return; }
+  if (!S.ws || S.ws.readyState > WebSocket.OPEN) { t.fromSleep = true; connect(false); return; }
+  if (!S.connected) { t.fromSleep = true; return; } // still connecting; frames go to pre-roll
+  beginActivity();
+}
+
+function pttEnd() {
+  if (!S.pttDown) return;
+  S.pttDown = false;
+  $('ptt').classList.remove('down');
+  if (S.listening) endActivity();
+}
+
+function bargeIn() {
+  const t0 = performance.now();
+  flushPlayback();
+  const ms = performance.now() - t0;
+  S.discardAudio = true;
+  if (S.turn) { S.turn.bargedIn = true; S.turn.done = true; }
+  log('sys', `barge-in: local playback stopped in ${ms.toFixed(2)} ms`);
+}
+
+function sendTyped() {
+  const q = $('typed').value.trim();
+  if (!q) return;
+  $('typed').value = '';
+  ensurePlayback();
+  if (isPlaying()) bargeIn();
+  const t = newTurn();
+  t.userText = `(typed) ${q}`;
+  t.typed = q;
+  if (!S.connected) {
+    S.pendingTyped = t;
+    if (!S.ws || S.ws.readyState > WebSocket.OPEN) connect(false);
+    return;
+  }
+  doTyped(t);
+}
+
+function doTyped(t) {
+  const ctx = buildContext();
+  const parts = [];
+  if (ctx.text) parts.push({ text: ctx.text });
+  if (ctx.image) parts.push({ inlineData: { mimeType: 'image/jpeg', data: ctx.image.b64 } });
+  parts.push({ text: t.typed });
+  send({ clientContent: { turns: [{ role: 'user', parts }], turnComplete: true } });
+  markContextSent(t, ctx, ctx.image ? 'clientContent' : '-');
+  t.tActivityEnd = now();
+  setStatus('Thinking');
+  renderTurns();
+}
+
+function onServerContent(sc) {
+  const t = S.turn;
+  if (sc.interrupted) { log('sys', 'server: interrupted'); flushPlayback(); S.discardAudio = false; }
+  if (t && sc.inputTranscription?.text && !t.typed) t.userText += sc.inputTranscription.text;
+  if (t && sc.outputTranscription?.text) t.botText += sc.outputTranscription.text;
+  for (const part of sc.modelTurn?.parts || []) {
+    if (part.inlineData?.data && /^audio\//.test(part.inlineData.mimeType || 'audio/')) {
+      if (S.discardAudio) { if (t) t.staleChunks++; continue; }
+      if (t && t.tFirstAudio == null) { t.tFirstAudio = now(); setStatus('Speaking'); }
+      const sec = playChunk(part.inlineData.data);
+      if (t) t.audioSec += sec;
+    }
+  }
+  if (sc.turnComplete) {
+    S.discardAudio = false;
+    if (t) { t.done = true; t.tTurnComplete = now(); }
+    if (!isPlaying()) setStatus('Ready');
+  }
+  renderTurns();
+}
+
+function onToolCall(tc) {
+  const responses = [];
+  for (const fc of tc.functionCalls || []) {
+    const t0 = performance.now();
+    const args = fc.args || {};
+    let response;
+    if (fc.name === 'lookup_pages') response = { results: lookupPages(String(args.query || '')) };
+    else if (fc.name === 'get_page') {
+      const p = Number(args.page);
+      response = S.pages[p - 1] != null ? { page: p, text: S.pages[p - 1].slice(0, 6000) } : { error: `no page ${p}` };
+    } else if (fc.name === 'write_whiteboard') {
+      addCard(args.title, args.markdown_body, `Live tool write_whiteboard · p.${S.page}`);
+      response = { ok: true };
+    } else response = { error: `unknown tool ${fc.name}` };
+    const ms = (performance.now() - t0).toFixed(1);
+    const pages = response.results ? response.results.map(r => r.page).join(',') : (response.page || '');
+    if (S.turn) S.turn.tools.push(`${fc.name}(${JSON.stringify(args)}) → p.${pages || '-'} [${ms} ms]`);
+    responses.push({ id: fc.id, name: fc.name, response });
+  }
+  send({ toolResponse: { functionResponses: responses } });
+  renderTurns();
+}
+
+// ---------- audio in ----------
+
+const WORKLET_SRC = `
+class Pcm16Capture extends AudioWorkletProcessor {
+  constructor() { super(); this.ratio = sampleRate / 16000; this.pos = 0; this.out = new Int16Array(800); this.n = 0; this.sq = 0; }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0];
+    if (!ch) return true;
+    while (this.pos < ch.length) {
+      const i = Math.floor(this.pos), f = this.pos - i;
+      const a = ch[i], b = i + 1 < ch.length ? ch[i + 1] : a;
+      const s = Math.max(-1, Math.min(1, a + (b - a) * f));
+      this.out[this.n++] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      this.sq += s * s;
+      if (this.n === this.out.length) {
+        this.port.postMessage({ pcm: this.out.buffer, rms: Math.sqrt(this.sq / this.n) }, [this.out.buffer]);
+        this.out = new Int16Array(800); this.n = 0; this.sq = 0;
+      }
+      this.pos += this.ratio;
+    }
+    this.pos -= ch.length;
+    return true;
+  }
+}
+registerProcessor('pcm16-capture', Pcm16Capture);`;
+
+let micCtx = null, micReady = null;
+function ensureMic() {
+  if (micCtx?.state === 'suspended') micCtx.resume();
+  if (!micReady) micReady = (async () => {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    micCtx = new AudioContext();
+    await micCtx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' })));
+    const node = new AudioWorkletNode(micCtx, 'pcm16-capture');
+    node.port.onmessage = e => onMicFrame(e.data);
+    const mute = micCtx.createGain();
+    mute.gain.value = 0;
+    micCtx.createMediaStreamSource(stream).connect(node).connect(mute).connect(micCtx.destination);
+    log('sys', `mic ready: device rate ${micCtx.sampleRate} Hz → 16 kHz, 50 ms frames`);
+  })().catch(e => { micReady = null; throw e; });
+  return micReady;
+}
+
+function onMicFrame({ pcm, rms }) {
+  $('level').style.width = Math.min(100, rms * 400) + '%';
+  if (!S.pttDown) return;
+  const b64 = toB64(new Uint8Array(pcm));
+  if (S.listening) sendAudio(b64);
+  else if (S.preroll.length < 200) S.preroll.push(b64); // ≤10 s while connecting
+}
+
+// ---------- audio out ----------
+
+let playCtx = null, playNext = 0;
+const playing = new Set();
+function ensurePlayback() {
+  if (!playCtx) playCtx = new AudioContext({ sampleRate: 24000 });
+  if (playCtx.state === 'suspended') playCtx.resume();
+}
+function playChunk(b64) {
+  ensurePlayback();
+  const bytes = fromB64(b64);
+  const i16 = new Int16Array(bytes.buffer, 0, bytes.length >> 1);
+  const buf = playCtx.createBuffer(1, i16.length, 24000);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < i16.length; i++) ch[i] = i16[i] / 32768;
+  const src = playCtx.createBufferSource();
+  src.buffer = buf;
+  src.connect(playCtx.destination);
+  const at = Math.max(playNext, playCtx.currentTime + 0.03);
+  src.start(at);
+  playNext = at + buf.duration;
+  playing.add(src);
+  src.onended = () => {
+    playing.delete(src);
+    if (!playing.size && S.turn?.done && S.connected && !S.pttDown) setStatus('Ready');
+  };
+  return buf.duration;
+}
+function flushPlayback() {
+  for (const src of playing) { src.onended = null; try { src.stop(); } catch {} }
+  playing.clear();
+  playNext = 0;
+}
+const isPlaying = () => playing.size > 0;
+
+// ---------- Scribe ----------
+
+async function runScribe(n, withImage) {
+  const t = S.turns[n - 1];
+  const s = settings();
+  if (withImage && !t.image) { addCard('No page image', 'This turn has no captured page snapshot.', `turn ${n}`); return; }
+  const prompt = [
+    `You are a study-notes scribe. From one tutoring exchange, write a whiteboard card for exam revision.`,
+    `Return should_record=false for greetings, confirmations, or repetitions with no new exam value.`,
+    `Use standard LaTeX ($...$ inline, $$...$$ display). Keep ${s.techLang} technical identifiers as-is; write brief explanations in ${s.nativeLang}.`,
+    withImage
+      ? `An image of the handout page is attached: transcribe any equation the explanation refers to FROM THE IMAGE, not from the extracted text. Never invent an equation that is not on the page or in the transcript.`
+      : `Equations must come from the transcript or page excerpt; never invent one.`,
+    `Target: 2–5 high-yield bullets, or 1 equation + 1–2 lines of meaning.`,
+    ``,
+    `Page: ${t.page}`,
+    `Student said: ${t.userText || '(none)'}`,
+    `Tutor said: ${t.botText || '(none)'}`,
+    `Extracted page text (may mangle math):\n${t.excerpt.slice(0, 3000)}`,
+  ].join('\n');
+  const parts = [{ text: prompt }];
+  if (withImage) parts.push({ inlineData: { mimeType: 'image/jpeg', data: t.image.b64 } });
+  const body = {
+    contents: [{ role: 'user', parts }],
+    generationConfig: {
+      responseMimeType: 'application/json',
+      responseSchema: { type: 'OBJECT', required: ['should_record'], properties: {
+        should_record: { type: 'BOOLEAN' },
+        category: { type: 'STRING', enum: ['equation', 'takeaway', 'definition', 'comparison', 'exam_tip'] },
+        title: { type: 'STRING' }, markdown_body: { type: 'STRING' } } },
+    },
+  };
+  const label = withImage ? '+image' : 'text-only';
+  const t0 = performance.now();
+  try {
+    const res = await fetch(`${REST_URL}${encodeURIComponent(s.scribeModel)}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey() }, body: JSON.stringify(body),
+    });
+    const j = await res.json();
+    if (!res.ok) throw new Error(j.error?.message || `HTTP ${res.status}`);
+    const ms = Math.round(performance.now() - t0);
+    const out = JSON.parse(j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '{}');
+    const u = j.usageMetadata || {};
+    const meta = `Scribe ${label} · turn ${n} · p.${t.page} · ${ms} ms · ${u.promptTokenCount ?? '?'} in / ${u.candidatesTokenCount ?? '?'} out tokens · ${out.category || '-'}`;
+    if (!out.should_record) addCard('(should_record = false)', '', meta);
+    else addCard(out.title, out.markdown_body, meta);
+  } catch (e) {
+    addCard(`Scribe ${label} failed`, String(e.message), `turn ${n}`);
+  }
+}
+
+function addCard(title, body, meta) {
+  const wb = $('whiteboard');
+  if (wb.querySelector('p.muted')) wb.innerHTML = '';
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.dir = 'auto';
+  card.innerHTML = `<h3>${esc(title)}</h3><div class="meta" dir="ltr">${esc(meta)}</div><div class="body">${esc(body)}</div>` +
+    `<details><summary class="muted">raw</summary><pre>${esc(body)}</pre></details>`;
+  wb.prepend(card);
+  renderMathInElement(card.querySelector('.body'), {
+    delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }], throwOnError: false,
+  });
+}
+
+// ---------- rendering ----------
+
+function latency(t) { return t.tFirstAudio != null && t.tActivityEnd != null ? t.tFirstAudio - t.tActivityEnd : null; }
+function usageText(u) { return u ? `${u.promptTokenCount ?? '?'}/${u.responseTokenCount ?? '?'}/${u.totalTokenCount ?? '?'}` : ''; }
+
+let renderQueued = false;
+function renderTurns() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    $('turns').innerHTML = S.turns.slice().reverse().map(t => `<tr>
+      <td>${t.n}${t.bargedIn ? ' ✂' : ''}</td><td>${t.page}</td>
+      <td>${t.connectMs ?? (t.fromSleep ? '…' : '-')}</td><td>${t.prerollFrames}</td>
+      <td>${esc(t.ctxText)}</td><td>${esc(t.imageVia)}</td>
+      <td>${latency(t) ?? (t.done ? '-' : '…')}</td><td>${t.audioSec.toFixed(1)}${t.staleChunks ? ` (${t.staleChunks} stale dropped)` : ''}</td>
+      <td>${esc(t.tools.join('\n')) || '-'}</td><td title="prompt/response/total">${usageText(t.usage)}</td>
+      <td class="txt" dir="auto">${esc(t.userText)}</td><td class="txt" dir="auto">${esc(t.botText)}</td>
+      <td><button data-scribe="${t.n}" data-img="0">text</button> <button data-scribe="${t.n}" data-img="1">+img</button></td>
+    </tr>`).join('');
+  });
+}
+
+function turnsMarkdown() {
+  const s = settings();
+  const head = `Model: ${s.model} · thinking: ${s.thinking || 'default'} · ctx via ${s.ctxTransport} · image via ${s.imageMode} · ${s.maxEdge}px\n\n` +
+    `| # | Page | Connect ms | Pre-roll | Ctx text | Image | Release→1st audio ms | Audio s | Tools | Usage p/r/t | Student | Tutor |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n`;
+  const cell = v => String(v ?? '').replace(/\|/g, '\\|').replace(/\n/g, '<br>');
+  return head + S.turns.map(t => `| ${t.n}${t.bargedIn ? ' (barge-in)' : ''} | ${t.page} | ${cell(t.connectMs ?? '-')} | ${t.prerollFrames} | ${cell(t.ctxText)} | ${cell(t.imageVia)} | ${cell(latency(t) ?? '-')} | ${t.audioSec.toFixed(1)} | ${cell(t.tools.join('; ') || '-')} | ${usageText(t.usage)} | ${cell(t.userText)} | ${cell(t.botText)} |`).join('\n');
+}
+
+setInterval(() => {
+  if (!S.connected) { $('clock').textContent = ''; return; }
+  const sess = Math.floor((now() - S.setupAt) / 1000);
+  const quiet = Math.floor((now() - S.lastClientMsgAt) / 1000);
+  $('clock').textContent = `session ${Math.floor(sess / 60)}:${String(sess % 60).padStart(2, '0')} · ${quiet}s since last client msg (server closes at ${SERVER_IDLE_CLOSE_S}s)`;
+}, 500);
+
+// ---------- wiring ----------
+
+loadSettings();
+$('pdfFile').onchange = e => e.target.files[0] && loadPdf(e.target.files[0]).catch(err => { $('pdfInfo').textContent = `Failed: ${err.message}`; });
+$('prevPage').onclick = () => goPage(S.page - 1);
+$('nextPage').onclick = () => goPage(S.page + 1);
+$('pageNum').onchange = () => goPage(Number($('pageNum').value));
+$('maxEdge').addEventListener('change', () => goPage(S.page));
+$('connectBtn').onclick = () => { ensurePlayback(); connect(false); };
+$('sleepBtn').onclick = sleep;
+$('resumeBtn').onclick = () => { if (!S.resumeHandle) { showBanner('No resume handle received yet.'); return; } ensurePlayback(); connect(true); };
+$('resendImg').onclick = () => { S.forceImage = true; log('sys', 'page image will be re-sent on next turn'); };
+$('sendTyped').onclick = sendTyped;
+$('typed').addEventListener('keydown', e => { if (e.key === 'Enter') sendTyped(); });
+$('clearLog').onclick = () => { $('log').innerHTML = ''; };
+$('copyMd').onclick = async () => {
+  try { await navigator.clipboard.writeText(turnsMarkdown()); $('copyMsg').textContent = 'Copied — paste into RESULTS.md'; }
+  catch { $('copyMsg').textContent = 'Clipboard blocked; see console'; console.log(turnsMarkdown()); }
+};
+$('turns').addEventListener('click', e => {
+  const b = e.target.closest('button[data-scribe]');
+  if (b) runScribe(Number(b.dataset.scribe), b.dataset.img === '1');
+});
+
+const ptt = $('ptt');
+ptt.addEventListener('pointerdown', e => { ptt.setPointerCapture(e.pointerId); pttStart(); });
+ptt.addEventListener('pointerup', pttEnd);
+ptt.addEventListener('pointercancel', pttEnd);
+
+const isTyping = el => el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
+document.addEventListener('keydown', e => {
+  if (isTyping(e.target)) return;
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) pttStart(); }
+  else if (e.key === 'ArrowLeft') goPage(S.page - 1);
+  else if (e.key === 'ArrowRight') goPage(S.page + 1);
+});
+document.addEventListener('keyup', e => { if (e.code === 'Space' && !isTyping(e.target)) { e.preventDefault(); pttEnd(); } });
+window.addEventListener('blur', pttEnd);
+</script>
+</body>
+</html>
