@@ -1,6 +1,6 @@
 # Software Requirements Specification (SRS)
 
-**Project Working Title:** StudyVoice (Browser-First Voice Study Tutor)  
+**Project Working Title:** PaperVoice (Browser-First Voice Study Tutor)  
 **Version:** 1.1 (Revised Draft — post design review)  
 **Status:** Pre-Implementation  
 **Scope:** V1 MVP (Personal-first, architected for future public BYOK / freemium expansion)
@@ -10,10 +10,10 @@
 ## 1. Introduction
 
 ### 1.1 Purpose
-This document defines the functional, non-functional, interface, and quality requirements for **StudyVoice**, a browser-first web application that acts as a real-time, code-switching voice tutor alongside university PDF handouts (STEM and theory/text-based). It serves as the contract for design ([sdd.md](./sdd.md)) and subsequent implementation.
+This document defines the functional, non-functional, interface, and quality requirements for **PaperVoice**, a browser-first web application that acts as a real-time, code-switching voice tutor alongside university PDF handouts (STEM and theory/text-based). It serves as the contract for design ([sdd.md](./sdd.md)) and subsequent implementation.
 
 ### 1.2 Product Vision
-University students studying dense English handouts often learn faster when they can talk through concepts in their native language mixed naturally with English technical terms (code-switching, e.g., spoken Urdu + English terms like *eigenvalue*, *deadlock*, or *amortization*). StudyVoice lets a student open a PDF, read normally at zero API cost, hold a key or button to ask questions aloud, receive fast spoken explanations, and simultaneously accumulate crisp, structured study notes and equations on a **Virtual Whiteboard** side panel for exam revision.
+University students studying dense English handouts often learn faster when they can talk through concepts in their native language mixed naturally with English technical terms (code-switching, e.g., spoken Urdu + English terms like *eigenvalue*, *deadlock*, or *amortization*). PaperVoice lets a student open a PDF, read normally at zero API cost, hold a key or button to ask questions aloud, receive fast spoken explanations, and simultaneously accumulate crisp, structured study notes and equations on a **Virtual Whiteboard** side panel for exam revision.
 
 ### 1.3 Scope
 - **In Scope (V1 MVP):**
@@ -57,7 +57,7 @@ University students studying dense English handouts often learn faster when they
 ## 2. Overall Description
 
 ### 2.1 Product Perspective
-StudyVoice is a standalone, **browser-first, local-first Single Page Application (SPA)**. All PDF parsing, rendering, indexing, search, whiteboard storage, and usage tracking run inside the user's browser. In V1, no custom backend server is required; external communication occurs strictly between the browser and the configured AI provider APIs when the user actively initiates a voice turn or scribe note.
+PaperVoice is a standalone, **browser-first, local-first Single Page Application (SPA)**. All PDF parsing, rendering, indexing, search, whiteboard storage, and usage tracking run inside the user's browser. In V1, no custom backend server is required; external communication occurs strictly between the browser and the configured AI provider APIs when the user actively initiates a voice turn or scribe note.
 
 ### 2.2 Operating Environment
 - Modern desktop web browsers (latest Chrome, Edge, Firefox, Safari) with Web Audio API, `AudioWorklet`, WebSockets, Web Workers, and IndexedDB support.
