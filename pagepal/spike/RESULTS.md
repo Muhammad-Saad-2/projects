@@ -1,6 +1,6 @@
 # Phase 0 Spike — Results
 
-Throwaway feasibility spike for StudyVoice (see [SDD §10 Phase 0](../sdd.md)). Fill this in as you test; it decides go/no-go before Phase 1.
+Throwaway feasibility spike for PagePal (see [SDD §10 Phase 0](../sdd.md)). Fill this in as you test; it decides go/no-go before Phase 1.
 
 ## How to run
 

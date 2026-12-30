@@ -1,6 +1,6 @@
 # Software Design Document (SDD)
 
-**Project Working Title:** PaperVoice (Browser-First Voice Study Tutor)  
+**Project Working Title:** PagePal (Browser-First Voice Study Tutor)  
 **Version:** 1.1 (Revised Draft — post design review)  
 **Status:** Pre-Implementation  
 **Traces To:** [srs.md](./srs.md) v1.1
@@ -9,7 +9,7 @@
 
 ## 1. Architecture Overview
 
-PaperVoice uses a **browser-first, local-first, zero-backend architecture** for V1. Heavy PDF text extraction and search indexing run in a dedicated **Web Worker** so scrolling and voice playback never stutter on 400–500 page PDFs. All AI communication flows through two narrow TypeScript interfaces (`VoiceProvider` and `ScribeProvider`), allowing both **Mock Mode** (pre-API-key development) and a future **ephemeral-token relay / alternate provider** swap with zero UI changes.
+PagePal uses a **browser-first, local-first, zero-backend architecture** for V1. Heavy PDF text extraction and search indexing run in a dedicated **Web Worker** so scrolling and voice playback never stutter on 400–500 page PDFs. All AI communication flows through two narrow TypeScript interfaces (`VoiceProvider` and `ScribeProvider`), allowing both **Mock Mode** (pre-API-key development) and a future **ephemeral-token relay / alternate provider** swap with zero UI changes.
 
 ```mermaid
 flowchart LR
@@ -188,12 +188,12 @@ Runs **asynchronously after** `onTurnComplete` so it never delays voice playback
   2. `GeminiFlashLiteScribe`: Calls Gemini Flash-Lite REST endpoint (multimodal when an image is attached) with JSON structured output mode: returns `{ should_record, title, category, markdown_body }` (`category`: `equation` | `takeaway` | `definition` | `comparison` | `exam_tip`). Also provides `compactSessionSummary(history)` for `FR-6.3`.
 
 ### 3.9 `StorageService`
-- **IndexedDB Database (`papervoice_db`, v1):**
+- **IndexedDB Database (`pagepal_db`, v1):**
   - `documents` — metadata, fingerprint, page count, last viewed page, scanned warning flag, timestamps.
   - `page_indexes` — serialized per-page text array, `DocumentMap`, BM25 term stats.
   - `whiteboard_cards` — persisted structured cards indexed by `documentId` + `createdAt`.
   - `transcripts` — optional raw turn log indexed by `documentId` + `createdAt`.
-- **`localStorage`:** `papervoice_settings` (language config, idle timeout, compaction limit, image policy, scribe toggle, theme) and `papervoice_api_key` (plain local key with warning banner and clear button).
+- **`localStorage`:** `pagepal_settings` (language config, idle timeout, compaction limit, image policy, scribe toggle, theme) and `pagepal_api_key` (plain local key with warning banner and clear button).
 - **Markdown Export:** Compiles all (or pinned) `WhiteboardCard`s for the active PDF grouped or annotated by page number into a clean downloadable `<pdf-name>-notes.md` file.
 
 ### 3.10 `UsageMeter`
@@ -344,7 +344,7 @@ sequenceDiagram
 When implementation begins (in this repository; the existing `srs.md` / `sdd.md` move into `docs/`):
 
 ```text
-papervoice/
+pagepal/
 ├── docs/
 │   ├── srs.md
 │   └── sdd.md
